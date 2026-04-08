@@ -12,6 +12,18 @@ typedef struct {
    int y;
 } vertex;
 
+unsigned char get_r(int x, int y) {
+   return (framebuffer[y * WIDTH + x] >> 16) & 0xff;
+}
+
+unsigned char get_g(int x, int y) {
+   return (framebuffer[y * WIDTH + x] >> 8) & 0xff;
+}
+
+unsigned char get_b(int x, int y) {
+   return framebuffer[y * WIDTH + x] & 0xff;
+}
+
 void swap_vertex(vertex *x, vertex *y);
 void set_color(int x, int y, uint32_t color);
 uint32_t linear_interpolate(uint32_t start, uint32_t end, float percent);
@@ -29,7 +41,16 @@ int main() {
    // passing mock colors
    rasterize(v1, v2, v3, 0xFF00, 0xFF0000, 0xFF000000);
 
-   // print to result.ppm
+   // print to output.ppm
+   FILE *f = fopen("output.ppm", "wb");
+   fprintf(f, "P6\n");
+   fprintf(f, "%d %d\n", WIDTH, HEIGHT);
+   fprintf(f, "255\n");
+   for (int y = 0; y < HEIGHT; ++y) {
+      for (int x = 0; x < WIDTH; ++x) {
+         fputc(, f);
+      }
+   }
 
    return 0;
 }
