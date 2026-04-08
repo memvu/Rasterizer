@@ -12,7 +12,9 @@ typedef struct {
    int y;
 } vertex;
 
+void swap_vertex(vertex *x, vertex *y);
 void set_color(int x, int y, uint32_t color);
+uint32_t linear_interpolate(uint32_t start, uint32_t end, float percent);
 uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float percent);
 
 // this function assumes start_vert < end_vert
@@ -20,18 +22,30 @@ void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uin
 void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32_t c3);
 
 int main() {
-   vertex v0 = {100, 100};
-   vertex v1 = {500, 150};
-   vertex v2 = {300, 500};
+   vertex v1 = {100, 100};
+   vertex v2 = {500, 150};
+   vertex v3 = {300, 500};
 
    // passing mock colors
-   rasterize(v0, v1, v2, 0xFF00, 0xFF0000, 0xFF000000);
+   rasterize(v1, v2, v3, 0xFF00, 0xFF0000, 0xFF000000);
+
+   // print to result.ppm
 
    return 0;
 }
 
+void swap_vertex(vertex *x, vertex *y) {
+   vertex temp = *x;
+   *x = *y;
+   *y = temp;
+}
+
 void set_color(int x, int y, uint32_t color) {
    framebuffer[y * WIDTH + x] = color;
+}
+
+uint32_t linear_interpolate(uint32_t start, uint32_t end, float percent) {
+   return start + (end - start) * percent;
 }
 
 uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float percent) {
@@ -43,9 +57,9 @@ uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float perce
    int g_end = (end_color >> 8) & 0xFF;
    int b_end = end_color & 0xFF;
 
-   uint32_t new_r = (uint32_t)(r_start + (r_end - r_start) * percent);
-   uint32_t new_g = (uint32_t)(g_start + (g_end - g_start) * percent);
-   uint32_t new_b = (uint32_t)(b_start + (b_end - b_start) * percent);
+   uint32_t new_r = linear_interpolate(r_start, r_end, percent);
+   uint32_t new_g = linear_interpolate(g_start, g_end, percent);
+   uint32_t new_b = linear_interpolate(b_start, b_end, percent);
 
    // 0xFF for alpha value
    return (0xFF << 24) | (new_r << 16) | (new_g << 8) | new_b;
@@ -56,9 +70,54 @@ void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uin
    int start_x = start_vert.x;
    int end_x = end_vert.x;
 
-   int pixels_to_color = end_x - start_x + 1;
+   int width = end_x - start_x;
 
    for (int x = start_x; x <= end_x; ++x) {
-      set_color(x, y, interpolate_color(start_color, end_color, (float)(x) / pixels_to_color));
+      // Avoid division by 0
+      float progress = (width == 0) ? 1.0f : (float)(x - start_x) / width;
+      set_color(x, y, interpolate_color(start_color, end_color, progress));
+   }
+}
+
+void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32_t c3) {
+   // sort so that v1, v2, v3 are at the top, middle, bottom, respectively
+   if (v1.y > v2.y)
+      swap_vertex(&v1, &v2);
+   if (v1.y > v3.y)
+      swap_vertex(&v1, &v3);
+   if (v2.y > v3.y)
+      swap_vertex(&v2, &v3);
+
+   int total_height = v3.y - v1.y;
+
+   // Perform scanline on each level
+   for (int y = v1.y; y <= v3.y; ++y) {
+      int is_bottom_half = (y > v1.y) || (v1.y == v2.y);
+
+      // height of the current segment (whether it's the bottom half or not)
+      int current_height = is_bottom_half ? (v3.y - v2.y) : (v2.y - v1.y);
+
+      // progress of the side that runs straight from v1 to v3.
+      int progress_long = (float)(y - v1.y) / total_height;
+
+      // porgress of the side that is segmented (.i.e contains the middle vertex)
+      int progress_short = (float)(y - (is_bottom_half ? v2.y : v1.y)) / current_height;
+
+      int start_x = linear_interpolate(v1.x, v3.x, progress_long);
+      int end_x =
+          linear_interpolate(is_bottom_half ? v2.x : v1.x, is_bottom_half ? v3.x : v2.x, progress_short);
+
+      uint32_t start_color = interpolate_color(c1, c3, progress_long);
+      uint32_t end_color =
+          interpolate_color(is_bottom_half ? c1 : c2, is_bottom_half ? c2 : c3, progress_short);
+
+      // swap if start_x > end_x
+      if (start_x > end_x) {
+         int temp = start_x;
+         start_x = end_x;
+         end_x = temp;
+      }
+
+      scanline_fill((vertex){start_x, y}, (vertex){end_x, y}, start_color, end_color);
    }
 }
