@@ -26,3 +26,7 @@ int main() {
 
    return 0;
 }
+
+void set_color(int x, int y, uint32_t color) {
+   framebuffer[y * WIDTH + x] = color;
+}
