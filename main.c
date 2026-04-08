@@ -4,7 +4,7 @@
 #define WIDTH 800
 #define HEIGHT 400
 
-// assume each element is in AARRGGBB
+// array of colors for each pixel, assuming color format is AARRGGBB
 uint32_t framebuffer[WIDTH * HEIGHT];
 
 typedef struct {
@@ -14,6 +14,8 @@ typedef struct {
 
 void set_color(int x, int y, uint32_t color);
 uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float percent);
+
+// this function assumes start_vert < end_vert
 void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uint32_t end_color);
 void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32_t c3);
 
@@ -47,4 +49,16 @@ uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float perce
 
    // 0xFF for alpha value
    return (0xFF << 24) | (new_r << 16) | (new_g << 8) | new_b;
+}
+
+void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uint32_t end_color) {
+   int y = start_vert.y;
+   int start_x = start_vert.x;
+   int end_x = end_vert.x;
+
+   int pixels_to_color = end_x - start_x + 1;
+
+   for (int x = start_x; x <= end_x; ++x) {
+      set_color(x, y, interpolate_color(start_color, end_color, (float)(x) / pixels_to_color));
+   }
 }
