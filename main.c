@@ -10,6 +10,7 @@ uint32_t framebuffer[WIDTH * HEIGHT];
 typedef struct {
    int x;
    int y;
+   uint32_t color;
 } vertex;
 
 unsigned char get_r(int x, int y) {
@@ -26,31 +27,37 @@ unsigned char get_b(int x, int y) {
 
 void swap_vertex(vertex *x, vertex *y);
 void set_color(int x, int y, uint32_t color);
-uint32_t linear_interpolate(uint32_t start, uint32_t end, float percent);
+uint32_t linear_interpolate(int start, int end, float percent);
 uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float percent);
 
-// this function assumes start_vert < end_vert
-void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uint32_t end_color);
-void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32_t c3);
+// this function assumes start_vert.x < end_vert.x
+void scanline_fill(vertex start_vert, vertex end_vert);
+void rasterize(vertex v1, vertex v2, vertex v3);
 
 int main() {
-   vertex v1 = {100, 100};
-   vertex v2 = {500, 150};
-   vertex v3 = {300, 500};
+   vertex v1 = {100, 100, 0xFF00FF00};
+   vertex v2 = {500, 150, 0xFFFF0000};
+   vertex v3 = {300, 500, 0xFF0000ff};
 
    // passing mock colors
-   rasterize(v1, v2, v3, 0xFF00, 0xFF0000, 0xFF000000);
+   rasterize(v1, v2, v3);
 
    // print to output.ppm
-   FILE *f = fopen("output.ppm", "wb");
+   const char *output_path = "output.ppm";
+   FILE *f = fopen(output_path, "wb");
    fprintf(f, "P6\n");
    fprintf(f, "%d %d\n", WIDTH, HEIGHT);
    fprintf(f, "255\n");
    for (int y = 0; y < HEIGHT; ++y) {
       for (int x = 0; x < WIDTH; ++x) {
-         fputc(, f);
+         fputc(get_r(x, y), f);
+         fputc(get_g(x, y), f);
+         fputc(get_b(x, y), f);
       }
    }
+
+   fclose(f);
+   printf("Generated %s\n", output_path);
 
    return 0;
 }
@@ -62,10 +69,11 @@ void swap_vertex(vertex *x, vertex *y) {
 }
 
 void set_color(int x, int y, uint32_t color) {
-   framebuffer[y * WIDTH + x] = color;
+   if (x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT)
+      framebuffer[y * WIDTH + x] = color;
 }
 
-uint32_t linear_interpolate(uint32_t start, uint32_t end, float percent) {
+uint32_t linear_interpolate(int start, int end, float percent) {
    return start + (end - start) * percent;
 }
 
@@ -86,7 +94,10 @@ uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float perce
    return (0xFF << 24) | (new_r << 16) | (new_g << 8) | new_b;
 }
 
-void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uint32_t end_color) {
+void scanline_fill(vertex start_vert, vertex end_vert) {
+   uint32_t start_color = start_vert.color;
+   uint32_t end_color = end_vert.color;
+
    int y = start_vert.y;
    int start_x = start_vert.x;
    int end_x = end_vert.x;
@@ -100,7 +111,7 @@ void scanline_fill(vertex start_vert, vertex end_vert, uint32_t start_color, uin
    }
 }
 
-void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32_t c3) {
+void rasterize(vertex v1, vertex v2, vertex v3) {
    // sort so that v1, v2, v3 are at the top, middle, bottom, respectively
    if (v1.y > v2.y)
       swap_vertex(&v1, &v2);
@@ -109,20 +120,25 @@ void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32
    if (v2.y > v3.y)
       swap_vertex(&v2, &v3);
 
+   uint32_t c1 = v1.color;
+   uint32_t c2 = v2.color;
+   uint32_t c3 = v3.color;
+
    int total_height = v3.y - v1.y;
 
    // Perform scanline on each level
    for (int y = v1.y; y <= v3.y; ++y) {
-      int is_bottom_half = (y > v1.y) || (v1.y == v2.y);
+      int is_bottom_half = (y > v2.y) || (v1.y == v2.y);
 
       // height of the current segment (whether it's the bottom half or not)
       int current_height = is_bottom_half ? (v3.y - v2.y) : (v2.y - v1.y);
 
       // progress of the side that runs straight from v1 to v3.
-      int progress_long = (float)(y - v1.y) / total_height;
+      float progress_long = (total_height == 0) ? 1.0f : (float)(y - v1.y) / total_height;
 
       // porgress of the side that is segmented (.i.e contains the middle vertex)
-      int progress_short = (float)(y - (is_bottom_half ? v2.y : v1.y)) / current_height;
+      float progress_short =
+          (current_height == 0) ? 1.0f : (float)(y - (is_bottom_half ? v2.y : v1.y)) / current_height;
 
       int start_x = linear_interpolate(v1.x, v3.x, progress_long);
       int end_x =
@@ -130,7 +146,7 @@ void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32
 
       uint32_t start_color = interpolate_color(c1, c3, progress_long);
       uint32_t end_color =
-          interpolate_color(is_bottom_half ? c1 : c2, is_bottom_half ? c2 : c3, progress_short);
+          interpolate_color(is_bottom_half ? c2 : c1, is_bottom_half ? c3 : c2, progress_short);
 
       // swap if start_x > end_x
       if (start_x > end_x) {
@@ -139,6 +155,6 @@ void rasterize(vertex v1, vertex v2, vertex v3, uint32_t c1, uint32_t c2, uint32
          end_x = temp;
       }
 
-      scanline_fill((vertex){start_x, y}, (vertex){end_x, y}, start_color, end_color);
+      scanline_fill((vertex){start_x, y, start_color}, (vertex){end_x, y, end_color});
    }
 }
