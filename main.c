@@ -27,7 +27,7 @@ unsigned char get_b(int x, int y) {
 
 void swap_vertex(vertex *x, vertex *y);
 void set_color(int x, int y, uint32_t color);
-uint32_t linear_interpolate(int start, int end, float percent);
+int linear_interpolate(int start, int end, float percent);
 uint32_t interpolate_color(uint32_t start_color, uint32_t end_color, float percent);
 
 // this function assumes start_vert.x < end_vert.x
@@ -35,9 +35,9 @@ void scanline_fill(vertex start_vert, vertex end_vert);
 void rasterize(vertex v1, vertex v2, vertex v3);
 
 int main() {
-   vertex v1 = {100, 100, 0xFF00FF00};
+   vertex v1 = {-100, 100, 0xFF00FF00};
    vertex v2 = {500, 150, 0xFFFF0000};
-   vertex v3 = {300, 500, 0xFF0000ff};
+   vertex v3 = {200, 350, 0xFF0000ff};
 
    // passing mock colors
    rasterize(v1, v2, v3);
@@ -58,6 +58,8 @@ int main() {
 
    fclose(f);
    printf("Generated %s\n", output_path);
+   printf("To open, run:\n");
+   printf("open %s\n", output_path);
 
    return 0;
 }
@@ -73,7 +75,7 @@ void set_color(int x, int y, uint32_t color) {
       framebuffer[y * WIDTH + x] = color;
 }
 
-uint32_t linear_interpolate(int start, int end, float percent) {
+int linear_interpolate(int start, int end, float percent) {
    return start + (end - start) * percent;
 }
 
@@ -105,7 +107,6 @@ void scanline_fill(vertex start_vert, vertex end_vert) {
    int width = end_x - start_x;
 
    for (int x = start_x; x <= end_x; ++x) {
-      // Avoid division by 0
       float progress = (width == 0) ? 1.0f : (float)(x - start_x) / width;
       set_color(x, y, interpolate_color(start_color, end_color, progress));
    }
@@ -153,6 +154,10 @@ void rasterize(vertex v1, vertex v2, vertex v3) {
          int temp = start_x;
          start_x = end_x;
          end_x = temp;
+
+         uint32_t temp_c = start_color;
+         start_color = end_color;
+         end_color = temp_c;
       }
 
       scanline_fill((vertex){start_x, y, start_color}, (vertex){end_x, y, end_color});
